@@ -1,0 +1,67 @@
+services:
+  mysql-master:
+    image: mysql:8.4
+    container_name: mysql-db-master
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: demo
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-master-data:/var/lib/mysql
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mysql-replica-1:
+    image: mysql:8.4
+    container_name: mysql-db-replica-1
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-replica-data-1:/var/lib/mysql
+    command:
+      - --server-id=2
+      - --log-bin=mysql-bin
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --read-only=ON
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+
+  mysql-replica-2:
+    image: mysql:8.4
+    container_name: mysql-db-replica-2
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql-replica-data-2:/var/lib/mysql
+    command:
+      - --server-id=3
+      - --log-bin=mysql-bin
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --read-only=ON
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+
+volumes:
+  mysql-master-data:
+  mysql-replica-data-1:
+  mysql-replica-data-2:

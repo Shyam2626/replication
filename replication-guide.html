@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MySQL Replication Guide</title>
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --surface: #ffffff;
+    --surface-2: #f3f1ec;
+    --text: #1f1d1a;
+    --muted: #6b665e;
+    --border: #e4e0d8;
+    --accent: #b4532a;
+    --accent-soft: #f6e7df;
+    --ok: #2f7a4b;
+    --ok-soft: #e3f1e8;
+    --warn: #9a6a00;
+    --warn-soft: #fbf1d6;
+    --bad: #b3261e;
+    --bad-soft: #f9e1df;
+    --code-bg: #f5f3ee;
+    --code-text: #2b2824;
+    --master: #b4532a;
+    --replica: #2c6e9b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161514;
+      --surface: #1e1d1b;
+      --surface-2: #262522;
+      --text: #ece8e1;
+      --muted: #a39d93;
+      --border: #34322e;
+      --accent: #e08a5f;
+      --accent-soft: #3a2a21;
+      --ok: #6cc28d;
+      --ok-soft: #1f3327;
+      --warn: #e2b54a;
+      --warn-soft: #3a3020;
+      --bad: #f08a82;
+      --bad-soft: #3b2220;
+      --code-bg: #1a1917;
+      --code-text: #e6e1d8;
+      --master: #e08a5f;
+      --replica: #6fb0dc;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161514;
+    --surface: #1e1d1b;
+    --surface-2: #262522;
+    --text: #ece8e1;
+    --muted: #a39d93;
+    --border: #34322e;
+    --accent: #e08a5f;
+    --accent-soft: #3a2a21;
+    --ok: #6cc28d;
+    --ok-soft: #1f3327;
+    --warn: #e2b54a;
+    --warn-soft: #3a3020;
+    --bad: #f08a82;
+    --bad-soft: #3b2220;
+    --code-bg: #1a1917;
+    --code-text: #e6e1d8;
+    --master: #e08a5f;
+    --replica: #6fb0dc;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+  :not(pre) > code { background: var(--code-bg); padding: 0.1em 0.38em; border-radius: 4px; border: 1px solid var(--border); overflow-wrap: anywhere; }
+  pre {
+    background: var(--code-bg); color: var(--code-text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; line-height: 1.5; margin: 12px 0 18px;
+  }
+  a { color: var(--accent); }
+  h1, h2, h3, h4 { line-height: 1.25; }
+  h2 { margin-top: 56px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 1.6rem; }
+  h3 { margin-top: 32px; font-size: 1.2rem; }
+  h4 { margin: 22px 0 6px; font-size: 1rem; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 18px; font-size: 0.94rem; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--surface-2); }
+  .table-wrap { overflow-x: auto; }
+
+  .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+  nav.toc {
+    position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+    padding: 28px 18px; border-right: 1px solid var(--border); font-size: 0.9rem;
+  }
+  nav.toc .brand { font-weight: 700; margin-bottom: 14px; }
+  nav.toc ol { list-style: none; padding: 0; margin: 0; }
+  nav.toc li { margin: 2px 0; }
+  nav.toc a { color: var(--muted); text-decoration: none; display: block; padding: 4px 8px; border-radius: 6px; }
+  nav.toc a:hover { background: var(--surface-2); color: var(--text); }
+  nav.toc .sub a { padding-left: 20px; font-size: 0.85rem; }
+  main { padding: 32px 40px 80px; min-width: 0; }
+
+  header.hero { margin-bottom: 8px; }
+  header.hero h1 { font-size: 2.1rem; margin: 0 0 8px; }
+  header.hero p { color: var(--muted); margin: 0; max-width: 70ch; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .pill { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; font-size: 0.82rem; color: var(--muted); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
+  .note { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .ok { border-left: 4px solid var(--ok); background: var(--ok-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .warn { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .bad { border-left: 4px solid var(--bad); background: var(--bad-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .note > :first-child, .ok > :first-child, .warn > :first-child, .bad > :first-child { margin-top: 0; }
+  .note > :last-child, .ok > :last-child, .warn > :last-child, .bad > :last-child { margin-bottom: 0; }
+
+  .step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; margin: 26px 0; }
+  .step .num {
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-weight: 700;
+  }
+  .step h3 { margin: 6px 0 8px; }
+  .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; padding: 1px 8px; border-radius: 4px; vertical-align: middle; margin-left: 6px; text-transform: uppercase; }
+  .tag.done { background: var(--ok-soft); color: var(--ok); }
+  .tag.todo { background: var(--warn-soft); color: var(--warn); }
+
+  details.qa { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
+  details.qa summary { cursor: pointer; padding: 14px 18px; font-weight: 600; list-style: none; display: flex; gap: 10px; }
+  details.qa summary::-webkit-details-marker { display: none; }
+  details.qa summary::before { content: "Q"; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 0.8rem; }
+  details.qa[open] summary { border-bottom: 1px solid var(--border); }
+  details.qa .answer { padding: 4px 20px 16px; }
+
+  .arch { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 18px 0; }
+  .arch-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: stretch; }
+  .node { border: 2px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface); text-align: center; min-width: 170px; flex: 1 1 170px; max-width: 260px; }
+  .node b { display: block; }
+  .node small { color: var(--muted); }
+  .node.master { border-color: var(--master); }
+  .node.replica { border-color: var(--replica); }
+  .node.app { border-color: var(--accent); }
+  .arrow { text-align: center; color: var(--muted); font-size: 0.9rem; }
+
+  .flow { counter-reset: f; list-style: none; padding: 0; }
+  .flow li { position: relative; padding: 8px 0 8px 40px; border-left: 2px solid var(--border); margin-left: 14px; }
+  .flow li::before { counter-increment: f; content: counter(f); position: absolute; left: -14px; top: 8px; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2); border: 2px solid var(--accent); display: grid; place-items: center; font-size: 0.78rem; font-weight: 700; }
+
+  .theme-toggle { position: fixed; top: 12px; right: 12px; z-index: 10; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 0.82rem; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 20px 16px; }
+    main { padding: 24px 16px 64px; }
+    header.hero h1 { font-size: 1.6rem; }
+    .step { grid-template-columns: 34px minmax(0, 1fr); gap: 10px; }
+    .step .num { width: 32px; height: 32px; font-size: 0.9rem; }
+  }
+</style>
+</head>
+<body>
+<button class="theme-toggle" id="themeToggle" type="button">Toggle theme</button>
+<div class="layout">
+<nav class="toc">
+  <div class="brand">Replication Guide</div>
+  <ol>
+    <li><a href="#overview">1. Overview</a></li>
+    <li><a href="#production">2. Is this how production works?</a></li>
+    <li><a href="#part1">3. Part 1 – MySQL replication</a></li>
+    <li class="sub"><a href="#compose">Docker Compose file</a></li>
+    <li class="sub"><a href="#flags">What each flag does</a></li>
+    <li class="sub"><a href="#steps1-7">Steps 1–7</a></li>
+    <li><a href="#part2">4. Part 2 – Spring routing</a></li>
+    <li class="sub"><a href="#steps8-9">Steps 8–9 DataSources</a></li>
+    <li class="sub"><a href="#steps10-12">Steps 10–12 Router</a></li>
+    <li class="sub"><a href="#step13">Step 13 Lazy proxy</a></li>
+    <li><a href="#part3">5. Part 3 – App &amp; testing</a></li>
+    <li class="sub"><a href="#step14">Step 14 JPA</a></li>
+    <li class="sub"><a href="#step15">Step 15 Product API</a></li>
+    <li class="sub"><a href="#step16">Step 16 Prove routing</a></li>
+    <li><a href="#how">6. How it works internally</a></li>
+    <li><a href="#qa">7. All questions &amp; answers</a></li>
+    <li><a href="#testing">8. How to test</a></li>
+    <li><a href="#gotchas">9. Problems we hit</a></li>
+    <li><a href="#remaining">10. Remaining steps</a></li>
+    <li><a href="#reference">11. Quick reference</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>MySQL Master + 2 Replicas with Spring Boot</h1>
+  <p>Every step we did, the review comments on each step, and every question asked along the way with its answer. Writes go to the master; reads are load-balanced across two read-only replicas.</p>
+  <div class="meta">
+    <span class="pill">MySQL 8.4 · GTID replication</span>
+    <span class="pill">Spring Boot 4.2 · Spring 7.1 · Hibernate 7.4</span>
+    <span class="pill">Java 17</span>
+    <span class="pill">Steps 1–16 done · 17–19 optional</span>
+  </div>
+</header>
+
+<!-- ========================= OVERVIEW ========================= -->
+<h2 id="overview">1. Overview</h2>
+<p>The goal: <strong>writes go to the master, reads can go to any replica</strong>. There are two independent layers:</p>
+<div class="table-wrap"><table>
+  <tr><th>Layer</th><th>Who does it</th><th>What it does</th></tr>
+  <tr><td><strong>Replication</strong></td><td>MySQL</td><td>Copies every change from the master to the replicas (via the binlog). The app is not involved.</td></tr>
+  <tr><td><strong>Routing</strong></td><td>Spring application</td><td>Decides, per transaction, whether to talk to the master or a replica. Uses <code>@Transactional(readOnly = true)</code> as the signal.</td></tr>
+</table></div>
+
+<div class="arch">
+  <div class="arch-row">
+    <div class="node app"><b>Spring Boot app</b><small>port 8079</small></div>
+  </div>
+  <div class="arrow">LazyConnectionDataSourceProxy → QueryRouter (AbstractRoutingDataSource)</div>
+  <div class="arch-row">
+    <div class="node master"><b>Master</b><small>mysql-db-master · localhost:3307 · server_id 1</small><br><small>all WRITES</small></div>
+  </div>
+  <div class="arrow">binlog + GTID replication ↓ ↓</div>
+  <div class="arch-row">
+    <div class="node replica"><b>Replica 1</b><small>mysql-db-replica-1 · localhost:3308 · server_id 2</small><br><small>READS (read-only)</small></div>
+    <div class="node replica"><b>Replica 2</b><small>mysql-db-replica-2 · localhost:3309 · server_id 3</small><br><small>READS (read-only)</small></div>
+  </div>
+</div>
+
+<h3>The complete step list</h3>
+<div class="table-wrap"><table>
+  <tr><th>#</th><th>Step</th><th>Status</th></tr>
+  <tr><td>1</td><td>Start the 3 MySQL containers clean</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>2</td><td>Create replication user on master</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>3</td><td>Connect each replica to master (<code>CHANGE REPLICATION SOURCE TO</code>)</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>4</td><td>Lock replicas with <code>super_read_only</code></td><td><span class="tag done">done</span></td></tr>
+  <tr><td>5</td><td>Check replication status</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>6</td><td>Test replication end to end</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>7</td><td>Create non-root app user</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>8</td><td>Configure 3 datasources in properties</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>9</td><td>Create 3 DataSource beans</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>10</td><td>Routing key enum + <code>AbstractRoutingDataSource</code></td><td><span class="tag done">done</span></td></tr>
+  <tr><td>11</td><td>Register routing DataSource bean</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>12</td><td>Round-robin across 2 replicas</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>13</td><td>Wrap in <code>LazyConnectionDataSourceProxy</code></td><td><span class="tag done">done</span></td></tr>
+  <tr><td>14</td><td>JPA properties</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>15</td><td>Product entity / repository / service / controller</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>16</td><td>Prove routing (log + debug endpoints)</td><td><span class="tag done">done</span></td></tr>
+  <tr><td>17</td><td>Replication lag (read-your-own-writes)</td><td><span class="tag todo">later</span></td></tr>
+  <tr><td>18</td><td>Replica goes down → fallback</td><td><span class="tag todo">later</span></td></tr>
+  <tr><td>19</td><td>Master goes down → promote a replica</td><td><span class="tag todo">later</span></td></tr>
+</table></div>
+
+<!-- ========================= PRODUCTION ========================= -->
+<h2 id="production">2. Is this how production works?</h2>
+
+<details class="qa" open>
+  <summary>Will every application in production have this setup?</summary>
+  <div class="answer">
+    <p><strong>No — not every app, and often not done this way.</strong></p>
+    <h4>Most common: one primary + a standby, all traffic to the primary</h4>
+    <ul>
+      <li>Many production apps send reads and writes to one database. A replica exists only for failover and backups.</li>
+      <li>One well-tuned MySQL server handles far more traffic than most apps get. Read/write splitting adds complexity that isn't worth it until real scale.</li>
+    </ul>
+    <h4>When teams add read/write splitting</h4>
+    <ul>
+      <li>Read-heavy workload (e.g. 90% reads) and the primary's CPU/IO is maxed out.</li>
+      <li>Heavy reporting/analytics queries that shouldn't slow down the main DB.</li>
+      <li>After caching (Redis) and query/index tuning were tried first.</li>
+    </ul>
+    <h4>Where routing usually lives</h4>
+    <div class="table-wrap"><table>
+      <tr><th>Approach</th><th>Where routing happens</th><th>Examples</th></tr>
+      <tr><td>App-level (what we built)</td><td>Spring routing DataSource</td><td>Common in Java/Spring shops</td></tr>
+      <tr><td>Managed cloud endpoints</td><td>Separate writer and reader URLs; the cloud handles replicas &amp; failover</td><td>AWS RDS/Aurora, Google Cloud SQL, Azure</td></tr>
+      <tr><td>Database proxy</td><td>Proxy in front of MySQL splits queries; app sees one DB</td><td>ProxySQL, MySQL Router, MaxScale</td></tr>
+      <tr><td>Sharding layer (huge scale)</td><td>Splits data across servers and routes queries</td><td>Vitess, PlanetScale</td></tr>
+    </table></div>
+    <p>Building it yourself teaches binlogs, replication lag, read-your-own-writes and failover — the same problems every approach above deals with.</p>
+  </div>
+</details>
+
+<details class="qa" open>
+  <summary>If a team needs this pattern, will they do the same thing we are doing now?</summary>
+  <div class="answer">
+    <p><strong>The concept — yes. The implementation — partly.</strong></p>
+    <p><strong>Same everywhere:</strong> 1 primary + N replicas kept in sync by MySQL replication; writes → primary, reads → replicas; the same problems (lag, read-after-write consistency, a replica going down).</p>
+    <p><strong>Differs between teams:</strong></p>
+    <ul>
+      <li><strong>Database setup:</strong> our Docker Compose is what teams do when they run MySQL themselves. On the cloud, a replica is a button click or a Terraform line.</li>
+      <li><strong>Routing:</strong> Spring <code>AbstractRoutingDataSource</code> + <code>@Transactional(readOnly = true)</code> is a real, widely used production pattern. Other teams point the app at a proxy or cloud reader endpoint instead.</li>
+    </ul>
+    <p>Production adds on top: tuned connection pools per DataSource, health checks to remove a dead replica, automatic failover (Orchestrator or managed cloud), and replication-lag monitoring.</p>
+  </div>
+</details>
+
+<!-- ========================= PART 1 ========================= -->
+<h2 id="part1">3. Part 1 – MySQL replication</h2>
+
+<h3 id="compose">Docker Compose file – review history</h3>
+<p>The first version of the file had several problems. Here is what was found and fixed:</p>
+<div class="table-wrap"><table>
+  <tr><th>Problem</th><th>Effect</th><th>Fix</th></tr>
+  <tr><td>Filename typo <code>docker-compse.yaml</code></td><td><code>docker compose up</code> can't find the file</td><td>Renamed to <code>docker-compose.yaml</code></td></tr>
+  <tr><td>Both replicas had <code>container_name: mysql-db-replica</code></td><td>Docker refuses to create the second container</td><td><code>mysql-db-replica-1</code>, <code>mysql-db-replica-2</code></td></tr>
+  <tr><td>No <code>server-id</code></td><td>All default to 1 → replication refuses to start ("equal MySQL server ids")</td><td><code>--server-id=1/2/3</code></td></tr>
+  <tr><td><code>mysql:latest</code></td><td>Version can change under you; 8.4 removed <code>CHANGE MASTER TO</code> / <code>SHOW SLAVE STATUS</code></td><td>Pinned <code>mysql:8.4</code></td></tr>
+  <tr><td>Replicas not read-only</td><td>A misrouted write lands on a replica → data drift</td><td><code>--read-only=ON</code> (+ <code>super_read_only</code> later)</td></tr>
+  <tr><td><code>MYSQL_DATABASE: demo</code> on replicas</td><td>Replicas create their own DB instead of getting it from the master</td><td>Removed from replicas</td></tr>
+  <tr><td>Ports out of order (3309 / 3308)</td><td>Easy to mix up</td><td>3307 master, 3308 replica-1, 3309 replica-2</td></tr>
+  <tr><td>No start order</td><td>Replicas may start before master</td><td><code>healthcheck</code> on master + <code>depends_on: service_healthy</code></td></tr>
+</table></div>
+
+<div class="warn">
+  <p><strong>Why <code>--super-read-only</code> is NOT in <code>command:</code></strong> — the container's first start sets the root password. <code>super_read_only</code> blocks even admin users, so startup would fail. Plain <code>read_only</code> is safe at startup; <code>super_read_only</code> is turned on afterwards with <code>SET PERSIST</code>.</p>
+</div>
+
+<h4>Final <code>docker-compose.yaml</code></h4>
+<pre>services:
+  mysql-master:
+    image: mysql:8.4
+    container_name: mysql-db-master
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: demo
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-master-data:/var/lib/mysql
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mysql-replica-1:
+    image: mysql:8.4
+    container_name: mysql-db-replica-1
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-replica-data-1:/var/lib/mysql
+    command:
+      - --server-id=2
+      - --log-bin=mysql-bin
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --read-only=ON
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+
+  mysql-replica-2:
+    # same as replica-1, with container_name mysql-db-replica-2,
+    # port "3309:3306", volume mysql-replica-data-2, --server-id=3
+
+volumes:
+  mysql-master-data:
+  mysql-replica-data-1:
+  mysql-replica-data-2:</pre>
+
+<h3 id="flags">What each flag does</h3>
+<details class="qa" open>
+  <summary>What is the usage of --server-id, --log-bin, --gtid-mode, --enforce-gtid-consistency, --read-only?</summary>
+  <div class="answer">
+    <h4><code>--server-id=2</code></h4>
+    <ul>
+      <li>A unique number identifying this MySQL server in the replication group.</li>
+      <li>Every binlog event is stamped with the ID of the server that made it, so a server recognizes its own changes and doesn't apply them twice.</li>
+      <li>If two servers share an ID, replication refuses to start or replicas keep disconnecting each other. The number itself doesn't matter, only that it's unique.</li>
+    </ul>
+    <h4><code>--log-bin=mysql-bin</code></h4>
+    <ul>
+      <li>Turns on the <strong>binary log</strong> and names its files <code>mysql-bin.000001</code>, …</li>
+      <li>The binlog records every data change (INSERT, UPDATE, DELETE, CREATE…).</li>
+      <li><strong>On the master</strong> it's what replicas read. <strong>On a replica</strong> it isn't needed for basic replication, but it lets you promote that replica to master later.</li>
+      <li>Binlog is on by default in MySQL 8; the flag mostly sets the file name and makes intent explicit.</li>
+    </ul>
+    <h4><code>--gtid-mode=ON</code></h4>
+    <ul>
+      <li>GTID = Global Transaction ID. Every transaction gets a permanent unique ID like <code>3E11FA47-…:1-500</code>.</li>
+      <li><strong>Without GTID:</strong> you tell the replica "start at file <code>mysql-bin.000003</code>, position <code>1547</code>" — looked up by hand, and meaningless after a failover.</li>
+      <li><strong>With GTID:</strong> the replica says "I have 1–500, send me the rest" (<code>SOURCE_AUTO_POSITION=1</code>). Failover becomes simple.</li>
+    </ul>
+    <h4><code>--enforce-gtid-consistency=ON</code></h4>
+    <ul>
+      <li>Required whenever <code>gtid-mode=ON</code>; MySQL won't start GTID mode without it.</li>
+      <li>Rejects statements that can't be logged safely as one GTID transaction (e.g. mixing InnoDB and MyISAM in one transaction).</li>
+    </ul>
+    <h4><code>--read-only=ON</code></h4>
+    <ul>
+      <li>The replica rejects writes from <strong>normal users</strong> → a misrouted INSERT fails instead of silently drifting.</li>
+      <li>Users with admin privileges (root) can still write — that's why the app must not connect as root.</li>
+      <li>The replication thread can still write — that's how changes get applied.</li>
+      <li><code>super_read_only</code> is the stricter version that blocks admins too.</li>
+    </ul>
+    <pre>Master (id=1)                         Replica (id=2, read-only)
+  app writes → data
+            → binlog [GTID 1..500] ──→  "I have 1..499, send the rest"
+                                     ←── sends GTID 500
+                                        applies it, logs it to its own binlog</pre>
+  </div>
+</details>
+
+<h3 id="steps1-7">Steps 1–7</h3>
+
+<div class="step"><div class="num">1</div><div>
+  <h3>Start the containers clean <span class="tag done">done</span></h3>
+<pre>docker compose down -v     # -v deletes volumes (only OK while there's no real data)
+docker compose up -d
+docker compose ps</pre>
+  <div class="note"><p>MySQL init settings like <code>MYSQL_DATABASE</code> only apply on the very first start. If you change the compose file after a first run, start clean with <code>down -v</code>.</p></div>
+</div></div>
+
+<div class="step"><div class="num">2</div><div>
+  <h3>Create a replication user on the master <span class="tag done">done</span></h3>
+<pre>docker exec -it mysql-db-master mysql -uroot -proot
+
+CREATE USER 'repl'@'%' IDENTIFIED BY 'repl_password';
+GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';
+SHOW GRANTS FOR 'repl'@'%';</pre>
+  <div class="table-wrap"><table>
+    <tr><th>Part</th><th>Meaning</th></tr>
+    <tr><td><code>'repl'</code></td><td>Username (any name)</td></tr>
+    <tr><td><code>'%'</code></td><td>Can connect from any host — replicas are separate containers with their own IPs. In production restrict it, e.g. <code>'repl'@'10.0.1.%'</code>.</td></tr>
+    <tr><td><code>REPLICATION SLAVE</code></td><td>The only privilege a replica needs: read the binlog. Can't read tables or change data. (Still named this in 8.4.)</td></tr>
+    <tr><td><code>ON *.*</code></td><td>Must be global — the binlog covers the whole server.</td></tr>
+  </table></div>
+  <p><code>FLUSH PRIVILEGES</code> is not needed — <code>CREATE USER</code>/<code>GRANT</code> take effect immediately. With GTID on, creating this user is itself a binlog transaction, so it replicates to the replicas too.</p>
+</div></div>
+
+<div class="step"><div class="num">3</div><div>
+  <h3>Connect each replica to the master <span class="tag done">done</span></h3>
+  <p>Before connecting, the master's binlog was inspected: it contained only timezone data, <code>CREATE DATABASE IF NOT EXISTS demo</code>, and the <code>repl</code> user — safe for replicas to replay from the beginning.</p>
+<pre>-- run on mysql-db-replica-1 AND mysql-db-replica-2
+CHANGE REPLICATION SOURCE TO
+  SOURCE_HOST='mysql-master',     -- compose service name, NOT localhost
+  SOURCE_PORT=3306,               -- container's internal port, NOT 3307
+  SOURCE_USER='repl',
+  SOURCE_PASSWORD='repl_password',
+  SOURCE_AUTO_POSITION=1,         -- use GTID, no file/position needed
+  GET_SOURCE_PUBLIC_KEY=1;        -- needed for MySQL 8 caching_sha2_password
+START REPLICA;</pre>
+  <div class="note"><p>MySQL 8.4 syntax. The old <code>CHANGE MASTER TO</code> / <code>START SLAVE</code> no longer exist.</p></div>
+</div></div>
+
+<div class="step"><div class="num">4</div><div>
+  <h3>Lock the replicas <span class="tag done">done</span></h3>
+<pre>SET PERSIST super_read_only = ON;   -- on each replica; PERSIST survives restarts</pre>
+</div></div>
+
+<div class="step"><div class="num">5</div><div>
+  <h3>Check replication status <span class="tag done">done</span></h3>
+<pre>docker exec mysql-db-replica-1 mysql -uroot -proot -e "SHOW REPLICA STATUS\G"</pre>
+  <p>Look for:</p>
+<pre>Replica_IO_Running: Yes
+Replica_SQL_Running: Yes
+Seconds_Behind_Source: 0
+Last_IO_Error:            (empty)
+Last_SQL_Error:           (empty)</pre>
+</div></div>
+
+<div class="step"><div class="num">6</div><div>
+  <h3>Test replication end to end <span class="tag done">done</span></h3>
+  <p>Results observed:</p>
+<pre>write row on master (server 1)  → read it on replica-1 (server 2) ✔ and replica-2 (server 3) ✔
+write to replica as app  → ERROR 1290 ... running with the --read-only option
+write to replica as root → ERROR 1290 ... running with the --super-read-only option
+DROP TABLE on master     → table disappeared on replicas ✔</pre>
+</div></div>
+
+<div class="step"><div class="num">7</div><div>
+  <h3>Create the app user (not root) <span class="tag done">done</span></h3>
+<pre>-- on the master only; it replicates to both replicas
+CREATE USER 'app'@'%' IDENTIFIED BY 'app_password';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES
+  ON demo.* TO 'app'@'%';</pre>
+</div></div>
+
+<div class="card">
+  <h4 style="margin-top:0">Credentials (local only)</h4>
+  <div class="table-wrap"><table>
+    <tr><th>User</th><th>Password</th><th>Purpose</th></tr>
+    <tr><td><code>root</code></td><td><code>root</code></td><td>Admin</td></tr>
+    <tr><td><code>repl</code></td><td><code>repl_password</code></td><td>Replicas use it to read the master's binlog</td></tr>
+    <tr><td><code>app</code></td><td><code>app_password</code></td><td>Spring Boot connects with this</td></tr>
+  </table></div>
+  <p>Replication setup survives <code>docker compose restart</code>/<code>stop</code>/<code>start</code> (stored in the data volume). <code>docker compose down -v</code> deletes it — then redo steps 2–7.</p>
+</div>
+
+<!-- ========================= PART 2 ========================= -->
+<h2 id="part2">4. Part 2 – Spring routing</h2>
+
+<h3 id="steps8-9">Steps 8–9: three DataSources</h3>
+<h4><code>src/main/resources/application.properties</code></h4>
+<pre>spring.application.name=replication
+server.port=8079
+
+# ---------- Master (all WRITES) ----------
+app.datasource.master.jdbc-url=jdbc:mysql://localhost:3307/demo
+app.datasource.master.username=app
+app.datasource.master.password=app_password
+app.datasource.master.pool-name=master-pool
+
+# ---------- Replica 1 (READS) ----------
+app.datasource.replica1.jdbc-url=jdbc:mysql://localhost:3308/demo
+app.datasource.replica1.username=app
+app.datasource.replica1.password=app_password
+app.datasource.replica1.pool-name=replica1-pool
+app.datasource.replica1.read-only=true
+
+# ---------- Replica 2 (READS) ----------
+app.datasource.replica2.jdbc-url=jdbc:mysql://localhost:3309/demo
+app.datasource.replica2.username=app
+app.datasource.replica2.password=app_password
+app.datasource.replica2.pool-name=replica2-pool
+app.datasource.replica2.read-only=true
+
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.open-in-view=false</pre>
+<ul>
+  <li><strong><code>app.datasource.*</code>, not <code>spring.datasource.*</code></strong> — <code>spring.datasource</code> is for a single auto-configured DB. We have 3, so we create them ourselves.</li>
+  <li><strong><code>jdbc-url</code>, not <code>url</code></strong> — properties are bound directly onto HikariCP, whose setting is <code>jdbcUrl</code>.</li>
+  <li><strong><code>pool-name</code></strong> labels each pool in the logs.</li>
+  <li><strong><code>read-only=true</code></strong> on replicas is an extra safety hint to the JDBC driver. <em>Routing never looks at it.</em></li>
+  <li><strong><code>open-in-view=false</code></strong> — with the default (<code>true</code>) one connection can stay open for the whole HTTP request, so a write-then-read endpoint could end up on one DB instead of being routed separately.</li>
+</ul>
+
+<h4><code>config/DataSourceConfig.java</code> (final)</h4>
+<pre>@Configuration
+public class DataSourceConfig {
+
+    @Bean
+    @ConfigurationProperties("app.datasource.master")
+    public DataSource masterDataSource() {
+        return DataSourceBuilder.create().type(HikariDataSource.class).build();
+    }
+
+    @Bean
+    @ConfigurationProperties("app.datasource.replica1")
+    public DataSource replica1DataSource() {
+        return DataSourceBuilder.create().type(HikariDataSource.class).build();
+    }
+
+    @Bean
+    @ConfigurationProperties("app.datasource.replica2")
+    public DataSource replica2DataSource() {
+        return DataSourceBuilder.create().type(HikariDataSource.class).build();
+    }
+
+    // Steps 11/12: routing DataSource — key → pool
+    @Bean
+    public DataSource routingDataSource(
+            @Qualifier("masterDataSource") DataSource master,
+            @Qualifier("replica1DataSource") DataSource replica1,
+            @Qualifier("replica2DataSource") DataSource replica2) {
+
+        QueryRouter router = new QueryRouter();
+        router.setTargetDataSources(Map.of(
+                DataSourceType.MASTER, master,
+                DataSourceType.REPLICA_1, replica1,
+                DataSourceType.REPLICA_2, replica2
+        ));
+        router.setDefaultTargetDataSource(master);
+        return router;
+    }
+
+    // Step 13: the DataSource everyone (JPA, JdbcTemplate) actually gets
+    @Bean
+    @Primary
+    public DataSource dataSource(@Qualifier("routingDataSource") DataSource routingDataSource) {
+        return new LazyConnectionDataSourceProxy(routingDataSource);
+    }
+}</pre>
+<div class="note"><p>In step 9 there was a <em>temporary</em> <code>@Primary dataSource</code> bean pointing at the master, because JPA needs exactly one DataSource ("expected single bean but found 3"). It was replaced in step 11, and <code>@Primary</code> moved to the lazy proxy in step 13.</p></div>
+<p>Test added: <code>DataSourceConfigTest</code> runs <code>SELECT @@server_id</code> through each pool → 1, 2, 3 ✔</p>
+
+<h3 id="steps10-12">Steps 10–12: routing key and router</h3>
+<h4><code>dto/DataSourceType.java</code></h4>
+<pre>public enum DataSourceType {
+    MASTER,
+    REPLICA_1,
+    REPLICA_2
+}</pre>
+
+<h4><code>QueryRouter.java</code> (final, including step 16 logging)</h4>
+<pre>public class QueryRouter extends AbstractRoutingDataSource {
+
+    private static final Logger log = LoggerFactory.getLogger(QueryRouter.class);
+    private final AtomicInteger counter = new AtomicInteger(0);
+
+    @Override
+    protected @Nullable Object determineCurrentLookupKey() {
+        boolean isReadOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+
+        DataSourceType key;
+        if (isReadOnly) {
+            // getAndIncrement: read + increment in one atomic step (thread-safe round-robin)
+            // floorMod: never negative, even after the counter overflows
+            key = Math.floorMod(counter.getAndIncrement(), 2) == 0
+                    ? DataSourceType.REPLICA_1
+                    : DataSourceType.REPLICA_2;
+        } else {
+            key = DataSourceType.MASTER;
+        }
+        log.info("Routing -> {} (readOnly={}, tx={})",
+                key, isReadOnly, TransactionSynchronizationManager.getCurrentTransactionName());
+        return key;
+    }
+}</pre>
+
+<h4>Review comments on steps 10–12</h4>
+<div class="bad">
+  <p><strong>Step 10 – <code>@Component</code> on <code>QueryRouter</code>:</strong> Spring would create its own copy with no target DataSources → startup fails with <code>Property 'targetDataSources' is required</code>, plus a 4th DataSource bean competes. A routing DataSource must be created as a <code>@Bean</code> where its targets are set. <em>Fixed: annotation removed.</em></p>
+</div>
+<div class="bad">
+  <p><strong>Step 12 – counter never moved:</strong> <code>counter.get() % 2</code> only reads the value → always 0 → always <code>REPLICA_1</code>. Fix: <code>getAndIncrement()</code>. Don't do <code>get()</code> then <code>incrementAndGet()</code> as two calls — two threads can read the same value in between.</p>
+</div>
+<div class="warn">
+  <p><strong>Overflow:</strong> after ~2.1 billion reads the counter wraps negative. <code>Math.floorMod</code> never returns a negative number. Verified:</p>
+<pre>2147483646  -> REPLICA_1
+2147483647  -> REPLICA_2   ← max int
+-2147483648 -> REPLICA_1   ← wrapped, still alternates
+-2147483647 -> REPLICA_2</pre>
+</div>
+<ul>
+  <li>Make the counter <code>private final</code>; remove the unused <code>import ...DataSourceConfig</code> (circular reference).</li>
+  <li>Optional: <code>DataSourceType</code> isn't a DTO — <code>config</code> or <code>routing</code> package is a better home; <code>RoutingDataSource</code> is a clearer name than <code>QueryRouter</code>.</li>
+  <li>Optional: keep a <code>List&lt;DataSourceType&gt; replicaKeys</code> and pick <code>replicaKeys.get(Math.floorMod(counter.getAndIncrement(), replicaKeys.size()))</code> so adding a 3rd replica is config-only.</li>
+</ul>
+
+<h3 id="step13">Step 13: <code>LazyConnectionDataSourceProxy</code> – the most commonly missed step</h3>
+<div class="note">
+  <p><strong>Why it's needed:</strong> when a <code>@Transactional(readOnly = true)</code> method starts, Spring may ask for a connection <em>before</em> the read-only flag is set. Without the proxy, the router runs at that moment, sees "not read-only", and picks the master — every time.</p>
+  <p>With the proxy, Spring gets a placeholder connection. The real one is fetched only when the first SQL statement runs — by then the flag is set.</p>
+</div>
+<p>Test added: <code>RoutingTest</code> — write transaction → server 1; four read-only transactions → <code>[2, 3, 2, 3]</code> ✔</p>
+
+<!-- ========================= PART 3 ========================= -->
+<h2 id="part3">5. Part 3 – App &amp; testing</h2>
+
+<h3 id="step14">Step 14: JPA properties</h3>
+<pre>spring.jpa.hibernate.ddl-auto=update   # creates tables (runs on master: startup is outside any read-only tx)
+spring.jpa.show-sql=true                # prints SQL Hibernate runs</pre>
+
+<h3 id="step15">Step 15: Product API</h3>
+<h4>Review comments on the first version</h4>
+<div class="table-wrap"><table>
+  <tr><th>#</th><th>Problem</th><th>Effect</th><th>Fix</th></tr>
+  <tr><td>1</td><td><code>createProduct</code> had a bare <code>return</code></td><td>Compile error</td><td>Call the service, return saved <code>Product</code></td></tr>
+  <tr><td>2</td><td>Lombok as <code>compileOnly</code> only</td><td><code>@Getter/@Setter</code> generate nothing</td><td>Add <code>annotationProcessor("org.projectlombok:lombok")</code></td></tr>
+  <tr><td>3</td><td><code>getProductById()</code> with no parameter</td><td>Spring Data fails at startup</td><td>Use built-in <code>findById</code> / <code>findAll</code></td></tr>
+  <tr><td>4</td><td>No <code>@PathVariable</code> / <code>@RequestBody</code></td><td><code>/products/5</code> → 400; JSON body ignored</td><td>Add both annotations</td></tr>
+  <tr><td>5</td><td><strong><code>jakarta.transaction.Transactional</code>, and no <code>@Transactional</code> on reads</strong></td><td><strong>Every read goes to master</strong> — routing doesn't work</td><td><code>org.springframework...Transactional(readOnly = true)</code> on reads</td></tr>
+  <tr><td>6</td><td><code>new Random(1001).nextInt()</code> for the id</td><td>Fixed seed → same id every time → each save overwrites the previous; can be negative</td><td><code>@GeneratedValue(strategy = IDENTITY)</code>, <code>Long id</code></td></tr>
+  <tr><td>7</td><td><code>saveProduct</code> ignored its input</td><td>Hard-coded data</td><td><code>CreateProductRequest</code> record as <code>@RequestBody</code></td></tr>
+  <tr><td>8</td><td>No "not found" handling</td><td>Crash on missing id</td><td><code>orElseThrow(...)</code> → 404</td></tr>
+  <tr><td>–</td><td>Pinned <code>spring-jdbc:7.1.0</code>, Lombok version</td><td>Can conflict with Boot-managed versions</td><td>Removed versions</td></tr>
+  <tr><td>–</td><td><code>double</code> price, field injection, <code>/getAll</code>, <code>/addProduct</code></td><td>Style / correctness</td><td><code>BigDecimal</code>, constructor injection, REST paths</td></tr>
+</table></div>
+
+<h4><code>ProductService.java</code> (final)</h4>
+<pre>@Service
+@RequiredArgsConstructor
+public class ProductService {
+
+    private final ProductRepository productRepository;
+
+    @Transactional(readOnly = true)      // → REPLICA_1 / REPLICA_2
+    public Product getProduct(Long id) {
+        return productRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product " + id + " not found"));
+    }
+
+    @Transactional(readOnly = true)      // → replicas
+    public List&lt;Product&gt; getAllProducts() {
+        return productRepository.findAll();
+    }
+
+    @Transactional                        // → MASTER
+    public Product saveProduct(CreateProductRequest request) {
+        Product product = new Product(request.name(), request.price(), request.manufacturer());
+        return productRepository.save(product);
+    }
+}</pre>
+
+<h4>Other files</h4>
+<pre>// entity/Product.java
+@Entity @Getter @Setter @NoArgsConstructor
+public class Product {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(nullable = false) private String name;
+    @Column(nullable = false, precision = 10, scale = 2) private BigDecimal price;
+    @Column private String manufacturer;
+    public Product(String name, BigDecimal price, String manufacturer) { ... }
+}
+
+// dto/CreateProductRequest.java
+public record CreateProductRequest(String name, BigDecimal price, String manufacturer) {}
+
+// repository/ProductRepository.java
+public interface ProductRepository extends JpaRepository&lt;Product, Long&gt; {}
+
+// controller/ProductController.java
+@GetMapping("/{id}")  Product getProduct(@PathVariable Long id)          // → replica
+@GetMapping           List&lt;Product&gt; getAllProducts()                   // → replica
+@PostMapping @ResponseStatus(CREATED)
+                      Product createProduct(@RequestBody CreateProductRequest r)  // → master</pre>
+
+<h3 id="step16">Step 16: Prove where queries go</h3>
+<p>Added a log line in <code>QueryRouter</code> and two debug endpoints (<code>DebugController</code> + <code>DebugService</code>) that run <code>SELECT @@server_id</code>:</p>
+<pre>@Transactional(readOnly = true)
+public Integer serverIdInReadTransaction()  { return jdbcTemplate.queryForObject("SELECT @@server_id", Integer.class); }
+
+@Transactional
+public Integer serverIdInWriteTransaction() { return jdbcTemplate.queryForObject("SELECT @@server_id", Integer.class); }</pre>
+<h4>Results</h4>
+<pre>/debug/write → serverId 1, 1             (master)
+/debug/read  → serverId 2, 3, 2, 3       (replicas, alternating)
+
+POST /products  → 201 {"name":"Phone","price":199.99,"manufacturer":"Jio","id":1}
+GET  /products  → 200 [...]
+GET  /products/999 → 404
+Rows: master 2, replica-1 2, replica-2 2</pre>
+<h4>Router log</h4>
+<pre>Routing -> MASTER    (readOnly=false, tx=null)                       ← Hibernate startup / ddl
+Routing -> MASTER    (readOnly=false, tx=DebugService.serverIdInWriteTransaction)
+Routing -> REPLICA_1 (readOnly=true,  tx=DebugService.serverIdInReadTransaction)
+Routing -> REPLICA_2 (readOnly=true,  tx=DebugService.serverIdInReadTransaction)
+Routing -> MASTER    (readOnly=false, tx=ProductService.saveProduct)    ← POST /products
+Routing -> REPLICA_1 (readOnly=true,  tx=ProductService.getAllProducts) ← GET /products
+Routing -> REPLICA_2 (readOnly=true,  tx=ProductService.getProduct)     ← GET /products/1</pre>
+<ul>
+  <li><strong>One line per real connection, not per SQL statement</strong> — all queries in one transaction share one connection.</li>
+  <li><code>tx=null</code> lines at startup are Hibernate outside any transaction → default (master). Correct.</li>
+  <li>Hikari pools start lazily: <code>master-pool</code> started at boot, <code>replica1-pool</code>/<code>replica2-pool</code> only at the first GET — more evidence reads hit replicas.</li>
+  <li>The log is <code>INFO</code> for learning; switch to <code>debug</code> for production.</li>
+</ul>
+
+<!-- ========================= HOW ========================= -->
+<h2 id="how">6. How it works internally</h2>
+
+<h3>Full flow for <code>GET /products</code></h3>
+<ol class="flow">
+  <li>HTTP request arrives; Tomcat handles it on one thread (T1).</li>
+  <li><code>ProductController.getAllProducts()</code> calls <code>productService.getAllProducts()</code> — but <code>productService</code> is actually Spring's generated proxy.</li>
+  <li>The proxy sees <code>@Transactional(readOnly = true)</code> and starts a transaction. It gets a <strong>lazy placeholder</strong> connection — no DB contact yet.</li>
+  <li>Spring stores <code>readOnly = true</code> in a <strong>ThreadLocal</strong> for T1.</li>
+  <li>Your real <code>getAllProducts()</code> runs → <code>repository.findAll()</code> → Hibernate prepares <code>select ... from product</code>.</li>
+  <li>Hibernate needs a real connection → <code>LazyConnectionDataSourceProxy</code> → <code>QueryRouter.getConnection()</code>.</li>
+  <li><code>determineCurrentLookupKey()</code> reads the ThreadLocal: readOnly = true → <code>REPLICA_2</code>.</li>
+  <li><code>map.get(REPLICA_2)</code> → replica2 Hikari pool → connection to <code>localhost:3309</code>. SQL runs on replica 2.</li>
+  <li>Proxy ends the transaction, clears the ThreadLocal, returns the connection to its pool. JSON response sent.</li>
+</ol>
+<p>For <code>POST /products</code> the flow is identical except readOnly = false → <code>MASTER</code> → <code>localhost:3307</code>.</p>
+
+<div class="card">
+  <h4 style="margin-top:0">In one line each</h4>
+  <ul style="margin-bottom:0">
+    <li><strong>MySQL</strong> copies the data.</li>
+    <li><strong><code>@Transactional(readOnly)</code></strong> marks the intent.</li>
+    <li><strong>The ThreadLocal</strong> carries that flag.</li>
+    <li><strong>The lazy proxy</strong> waits until the flag is set.</li>
+    <li><strong><code>QueryRouter</code></strong> turns the flag into a key.</li>
+    <li><strong>The map</strong> turns the key into a pool.</li>
+  </ul>
+</div>
+
+<h3>The proxy Spring generates</h3>
+<p>Printing the injected bean's class at runtime:</p>
+<pre>service class      = ProductService$$SpringCGLIB$$0   ← generated proxy
+service superclass = ProductService                   ← your class
+isAopProxy         = true
+controller class   = ProductController                ← no proxy (no @Transactional)</pre>
+<p>Conceptually (simplified, not real source — it's bytecode generated by CGLIB at startup):</p>
+<pre>class ProductService$$SpringCGLIB$$0 extends ProductService {
+    @Override
+    public List&lt;Product&gt; getAllProducts() {
+        // start transaction (readOnly = true) → set ThreadLocal flag
+        // call super.getAllProducts()        → your real method
+        // commit / rollback, clear the flag
+    }
+}</pre>
+
+<h3>The real Spring source (7.1.0)</h3>
+<h4>a) Proxy logic — <code>TransactionAspectSupport.invokeWithinTransaction()</code></h4>
+<pre>TransactionInfo txInfo = createTransactionIfNecessary(ptm, txAttr, joinpointIdentification);
+Object retVal;
+try {
+    retVal = invocation.proceedWithInvocation();   // ← YOUR method runs here
+}
+catch (Throwable ex) {
+    completeTransactionAfterThrowing(txInfo, invocation, ex);  // rollback
+    throw ex;
+}
+finally {
+    cleanupTransactionInfo(txInfo);
+}
+commitTransactionAfterReturning(txInfo);           // commit</pre>
+
+<h4>b) Where the flag is set — <code>AbstractPlatformTransactionManager.startTransaction()</code></h4>
+<pre>doBegin(transaction, definition);            // ① begin: may ask for a connection
+...
+prepareSynchronization(status, definition);  // ② THEN set the flags
+
+// inside prepareSynchronization():
+TransactionSynchronizationManager.setCurrentTransactionReadOnly(definition.isReadOnly());
+TransactionSynchronizationManager.setCurrentTransactionName(definition.getName());</pre>
+<div class="ok"><p>This is the exact reason for the lazy proxy: <code>doBegin</code> (①) runs <strong>before</strong> the flag is set (②).</p></div>
+
+<h4>c) Who calls your router — <code>AbstractRoutingDataSource.determineTargetDataSource()</code></h4>
+<pre>Object lookupKey = determineCurrentLookupKey();                  // ← YOUR QueryRouter method
+DataSource dataSource = this.resolvedDataSources.get(lookupKey); // enum → Hikari pool
+if (dataSource == null &amp;&amp; (this.lenientFallback || lookupKey == null)) {
+    dataSource = this.resolvedDefaultDataSource;                 // → master (the default)
+}</pre>
+
+<h3>See it yourself in IntelliJ</h3>
+<ol>
+  <li>Breakpoint inside <code>QueryRouter.determineCurrentLookupKey()</code>.</li>
+  <li>Run the app in Debug, call <code>curl localhost:8079/products</code>.</li>
+  <li>Look at the call stack (bottom → top):</li>
+</ol>
+<pre>ProductController.getAllProducts
+ProductService$$SpringCGLIB$$0.getAllProducts   ← the proxy
+TransactionInterceptor.invoke
+TransactionAspectSupport.invokeWithinTransaction
+ProductService.getAllProducts                    ← your method
+SimpleJpaRepository.findAll / Hibernate ...
+LazyConnectionDataSourceProxy ... getTargetConnection
+AbstractRoutingDataSource.getConnection
+AbstractRoutingDataSource.determineTargetDataSource
+QueryRouter.determineCurrentLookupKey            ← breakpoint</pre>
+
+<!-- ========================= Q&A ========================= -->
+<h2 id="qa">7. All questions &amp; answers</h2>
+<p>The production questions and the flag explanation are in <a href="#production">section 2</a> and <a href="#flags">section 3</a>. The rest are below.</p>
+
+<details class="qa">
+  <summary>Before writing code, what does the overall plan look like?</summary>
+  <div class="answer">
+    <p>Two parts. <strong>Database layer:</strong> 3 MySQL instances (Docker Compose), binlog + unique <code>server-id</code>, replication user, point replicas at master, make replicas read-only, verify. <strong>Application layer:</strong> 3 DataSources, a routing DataSource, decide master vs replica per transaction (read-only flag), load-balance reads, and handle lag and replica failure.</p>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>Step 2 — what are the commands to create the replication user?</summary>
+  <div class="answer"><p>See <a href="#steps1-7">Step 2</a>: <code>CREATE USER 'repl'@'%' ...</code> + <code>GRANT REPLICATION SLAVE ON *.* ...</code>. <code>'%'</code> because replicas are separate containers; <code>ON *.*</code> because the binlog covers the whole server; no <code>FLUSH PRIVILEGES</code> needed.</p></div>
+</details>
+
+<details class="qa">
+  <summary>What are the remaining steps? (asked several times as we progressed)</summary>
+  <div class="answer"><p>See the <a href="#overview">complete step list</a>. Steps 1–16 are done; 17–19 are optional production concerns (see <a href="#remaining">section 10</a>).</p></div>
+</details>
+
+<details class="qa">
+  <summary>Why is the master the default target DataSource?</summary>
+  <div class="answer">
+    <p>The default is used when the lookup key is <code>null</code> or isn't in the map. Our router always returns a key, so it's a safety net. The master is the safe choice because it can handle both reads and writes; a replica as default would make any unexpected write fail.</p>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>My understanding of the flow — is it right? (DataSourceConfig → map with default master → @Primary lazy → "we didn't touch the application" → "QueryRouter + DataSourceConfig alone is enough")</summary>
+  <div class="answer">
+    <ol>
+      <li><strong>DataSourceConfig — partly right.</strong> It builds 3 pools from properties. But <code>read-only=true</code> in properties is not the main thing — routing never looks at it. The main thing is <strong>3 separate pools</strong>.</li>
+      <li><strong>Map with master as default — right.</strong> (See previous question for why master.)</li>
+      <li><strong><code>@Primary</code> lazy proxy — right.</strong> Anything that asks for "the DataSource" (JPA, JdbcTemplate) gets the lazy proxy → router → pool.</li>
+      <li><strong>"We didn't touch the application" — wrong.</strong> <em>Replication</em> (copying data) is pure MySQL. <em>Routing</em> is pure application and depends on <code>@Transactional(readOnly = true)</code> in your service. Remove it and every read goes to master.</li>
+      <li><strong>"QueryRouter + DataSourceConfig alone is enough" — not quite.</strong> You need MySQL replication + QueryRouter/DataSourceConfig + <code>@Transactional(readOnly = true)</code> on read methods.</li>
+    </ol>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>Who calls determineCurrentLookupKey()?</summary>
+  <div class="answer">
+    <p><code>AbstractRoutingDataSource</code> (the Spring class <code>QueryRouter</code> extends) calls it inside its own <code>getConnection()</code>:</p>
+<pre>AbstractRoutingDataSource.getConnection()
+  → determineTargetDataSource()
+       → determineCurrentLookupKey()   ← your method</pre>
+    <p><code>getConnection()</code> is called by the lazy proxy at the moment the first SQL statement needs a real connection. You never call it yourself.</p>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>How does TransactionSynchronizationManager.isCurrentTransactionReadOnly() know the flag?</summary>
+  <div class="answer">
+    <p>Through a <strong>ThreadLocal</strong> — a variable whose value is separate for each thread.</p>
+    <ol>
+      <li>A request is handled on one Tomcat thread.</li>
+      <li>The controller calls the service through Spring's proxy.</li>
+      <li>The proxy sees <code>@Transactional(readOnly = true)</code> and starts a transaction.</li>
+      <li>Spring calls <code>setCurrentTransactionReadOnly(true)</code> → stored in the ThreadLocal.</li>
+      <li>Your method runs on the same thread; the router reads the ThreadLocal → <code>true</code>.</li>
+      <li>When the transaction ends, Spring clears it.</li>
+    </ol>
+    <p>100 concurrent requests each see their own flag. And because step 3 may fetch a connection before step 4 sets the flag, the lazy proxy is needed.</p>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>We return a DataSourceType — how does that select a server?</summary>
+  <div class="answer">
+    <p>Through the map from <code>DataSourceConfig</code> (<code>setTargetDataSources</code>). At startup <code>afterPropertiesSet()</code> copies it into an internal map; at runtime:</p>
+<pre>Object key = determineCurrentLookupKey();      // e.g. REPLICA_2
+DataSource ds = resolvedDataSources.get(key);  // → replica2 Hikari pool
+if (ds == null) ds = defaultTargetDataSource;  // → master (safety net)
+return ds;                                     // then ds.getConnection()</pre>
+    <p>The enum is just a label; the map turns the label into a pool.</p>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>So the flow triggers when we call a method in ProductService, and if readOnly = true, determineCurrentLookupKey returns a replica?</summary>
+  <div class="answer">
+    <p><strong>Yes</strong>, with three details:</p>
+    <ol>
+      <li><strong>The trigger is the Spring proxy, not the method itself.</strong> The flag is only set when the call comes from another bean (controller → service). <code>this.someMethod()</code> inside the same class skips the proxy — the <em>self-invocation</em> problem.</li>
+      <li><strong><code>determineCurrentLookupKey()</code> runs at the first SQL statement</strong>, not when the method starts. A readOnly method that runs no SQL never calls the router.</li>
+      <li><strong>The outermost transaction decides.</strong> A readOnly method called inside a read-write transaction joins it → master.</li>
+    </ol>
+    <div class="table-wrap"><table>
+      <tr><th>Situation</th><th>Goes to</th></tr>
+      <tr><td>Bean calls a <code>@Transactional(readOnly = true)</code> method</td><td><strong>Replica</strong> (alternating 1/2)</td></tr>
+      <tr><td>Bean calls a <code>@Transactional</code> method</td><td><strong>Master</strong></td></tr>
+      <tr><td>Method with no <code>@Transactional</code></td><td><strong>Master</strong> (no tx → flag false)</td></tr>
+      <tr><td>readOnly method inside a read-write transaction</td><td><strong>Master</strong> (joins outer tx)</td></tr>
+      <tr><td>readOnly method called via <code>this.</code> in same class</td><td>Depends on caller's transaction (proxy skipped)</td></tr>
+    </table></div>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>How are you calling this a "proxy" when we didn't add anything? Can I look at the proxy code?</summary>
+  <div class="answer">
+    <p>Spring generates it at startup (CGLIB subclass <code>ProductService$$SpringCGLIB$$0</code>) because it sees <code>@Transactional</code>. It's bytecode only — no <code>.java</code> file. The logic it delegates to is normal Spring code you can read; see <a href="#how">section 6</a> for the actual snippets and the IntelliJ breakpoint method.</p>
+  </div>
+</details>
+
+<details class="qa">
+  <summary>Now can I test?</summary>
+  <div class="answer"><p>Yes — see <a href="#testing">section 8</a>.</p></div>
+</details>
+
+<!-- ========================= TESTING ========================= -->
+<h2 id="testing">8. How to test</h2>
+<h4>1. Start the app</h4>
+<pre>cd /Users/shyam/Downloads/replication
+JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew bootRun</pre>
+<h4>2. Routing</h4>
+<pre>curl localhost:8079/debug/write      # always {"serverId":1}  → master
+curl localhost:8079/debug/read       # repeat: 2, 3, 2, 3     → replicas</pre>
+<h4>3. Product API</h4>
+<pre>curl -X POST localhost:8079/products -H 'Content-Type: application/json' \
+  -d '{"name":"Watch","price":149.99,"manufacturer":"Titan"}'
+curl localhost:8079/products
+curl localhost:8079/products/1
+curl localhost:8079/products/999     # 404</pre>
+<h4>4. Data replicated?</h4>
+<pre>for c in mysql-db-master mysql-db-replica-1 mysql-db-replica-2; do
+  echo -n "$c: "; docker exec $c mysql -uroot -proot -N demo -e "SELECT COUNT(*) FROM product" 2>/dev/null
+done</pre>
+<h4>5. Break things on purpose</h4>
+<pre># write to a replica → read-only error
+docker exec mysql-db-replica-1 mysql -uapp -papp_password demo -e "INSERT INTO product(name,price) VALUES('x',1)"
+
+# replica down → every other /debug/read fails (no fallback yet = step 18)
+docker stop mysql-db-replica-1
+docker start mysql-db-replica-1      # catches up automatically</pre>
+<h4>6. Automated tests</h4>
+<pre>JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew test
+# DataSourceConfigTest – each pool hits the right server (1, 2, 3)
+# RoutingTest          – write tx → 1, read-only tx → [2, 3, 2, 3]</pre>
+
+<!-- ========================= GOTCHAS ========================= -->
+<h2 id="gotchas">9. Problems we hit along the way</h2>
+<div class="table-wrap"><table>
+  <tr><th>Problem</th><th>Cause</th><th>Fix</th></tr>
+  <tr><td><code>Gradle requires JVM 17 or later ... configured to use JVM 11</code></td><td>Default Java on the machine is 11</td><td><code>JAVA_HOME=$(/usr/libexec/java_home -v 17)</code>, or add the export to <code>~/.zshrc</code></td></tr>
+  <tr><td>All requests to <code>localhost:8080</code> returned <code>{"detail":"Not Found"}</code></td><td>A Python process was also listening on 8080 (IPv4); <code>localhost</code> reached it instead of Spring (IPv6)</td><td>Moved Spring to <code>server.port=8079</code></td></tr>
+  <tr><td>Step 13 edits disappeared, all tests failed with <code>APPLICATION FAILED TO START</code></td><td>IntelliJ saved an older copy of the open file over the edit</td><td>Reload the file from disk in the IDE before saving</td></tr>
+  <tr><td><code>Property 'targetDataSources' is required</code> (would occur)</td><td><code>@Component</code> on the routing DataSource</td><td>Create it as a <code>@Bean</code></td></tr>
+  <tr><td>Reads always on master</td><td>Missing <code>LazyConnectionDataSourceProxy</code>, or missing <code>@Transactional(readOnly = true)</code>, or wrong (jakarta) <code>@Transactional</code></td><td>See steps 13 &amp; 15</td></tr>
+  <tr><td>Reads always on replica 1</td><td><code>counter.get()</code> never increments</td><td><code>getAndIncrement()</code></td></tr>
+</table></div>
+
+<!-- ========================= REMAINING ========================= -->
+<h2 id="remaining">10. Remaining steps (optional)</h2>
+<div class="step"><div class="num">17</div><div>
+  <h3>Replication lag <span class="tag todo">later</span></h3>
+  <p>A user writes then reads straight away; the replica hasn't caught up yet. Try it with <code>STOP REPLICA SQL_THREAD</code> on a replica. Usual fix: read from the master for a short time after that user's write, or when the read is in the same transaction.</p>
+</div></div>
+<div class="step"><div class="num">18</div><div>
+  <h3>A replica goes down <span class="tag todo">later</span></h3>
+  <p>Catch the connection failure and retry the read on the other replica or the master; or use a health check to take the dead replica out of rotation.</p>
+</div></div>
+<div class="step"><div class="num">19</div><div>
+  <h3>The master goes down <span class="tag todo">later</span></h3>
+  <p>Promote a replica by hand:</p>
+<pre>-- on the replica being promoted
+STOP REPLICA;
+RESET REPLICA ALL;
+SET PERSIST super_read_only = OFF, read_only = OFF;
+-- then point the other replica at it with CHANGE REPLICATION SOURCE TO ... (GTID finds the position)</pre>
+</div></div>
+<div class="note">
+  <p><strong>Small cleanup still pending:</strong> the comment above <code>routingDataSource</code> in <code>DataSourceConfig.java</code> still says it's <code>@Primary</code> (the lazy proxy is). Optionally move <code>DataSourceType</code> out of <code>dto</code>.</p>
+</div>
+
+<!-- ========================= REFERENCE ========================= -->
+<h2 id="reference">11. Quick reference</h2>
+<div class="table-wrap"><table>
+  <tr><th>Thing</th><th>Value</th></tr>
+  <tr><td>Master</td><td><code>mysql-db-master</code> · <code>localhost:3307</code> · server_id 1</td></tr>
+  <tr><td>Replica 1</td><td><code>mysql-db-replica-1</code> · <code>localhost:3308</code> · server_id 2</td></tr>
+  <tr><td>Replica 2</td><td><code>mysql-db-replica-2</code> · <code>localhost:3309</code> · server_id 3</td></tr>
+  <tr><td>Replicas reach master at</td><td><code>mysql-master:3306</code> (inside Docker network)</td></tr>
+  <tr><td>App port</td><td><code>8079</code></td></tr>
+  <tr><td>Database</td><td><code>demo</code></td></tr>
+  <tr><td>Replication status</td><td><code>docker exec mysql-db-replica-1 mysql -uroot -proot -e "SHOW REPLICA STATUS\G"</code></td></tr>
+  <tr><td>Run app</td><td><code>JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew bootRun</code></td></tr>
+  <tr><td>Run tests</td><td><code>JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew test</code></td></tr>
+  <tr><td>Claude Code session</td><td><code>claude --resume 932a8fbe-555e-4900-8d35-34537539b832</code></td></tr>
+</table></div>
+
+<h4>Project files</h4>
+<pre>docker-compose.yaml
+src/main/resources/application.properties
+src/main/java/com/database/replication/
+├── QueryRouter.java                       routing logic (step 10/12/16)
+├── config/DataSourceConfig.java           3 pools + router + lazy proxy (steps 9/11/13)
+├── dto/DataSourceType.java                MASTER, REPLICA_1, REPLICA_2
+└── application/
+    ├── entity/Product.java
+    ├── dto/CreateProductRequest.java
+    ├── repository/ProductRepository.java
+    ├── service/ProductService.java        @Transactional(readOnly) on reads
+    ├── service/DebugService.java          SELECT @@server_id (step 16)
+    ├── controller/ProductController.java  /products
+    └── controller/DebugController.java    /debug/read, /debug/write
+src/test/java/com/database/replication/
+├── DataSourceConfigTest.java
+└── RoutingTest.java</pre>
+</main>
+</div>
+<script>
+  (function () {
+    var btn = document.getElementById('themeToggle');
+    var root = document.documentElement;
+    try {
+      var saved = localStorage.getItem('replication-guide-theme');
+      if (saved) root.setAttribute('data-theme', saved);
+    } catch (e) {}
+    btn.addEventListener('click', function () {
+      var current = root.getAttribute('data-theme');
+      if (!current) {
+        current = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      var next = current === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('replication-guide-theme', next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>
